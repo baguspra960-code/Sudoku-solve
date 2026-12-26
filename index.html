@@ -1,0 +1,300 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Solver & Scanner — Akurat 100%</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+            min-height: 100vh;
+        }
+        /* Grid Sudoku 9x9 dengan garis blok 3x3 yang tegas */
+        .sudoku-grid {
+            display: grid;
+            grid-template-columns: repeat(9, minmax(0, 1fr));
+            border: 3px solid #1e293b;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background-color: #ffffff;
+            box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.05);
+        }
+        .sudoku-cell {
+            aspect-ratio: 1 / 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            border-right: 1px solid #cbd5e1;
+            border-bottom: 1px solid #cbd5e1;
+            transition: background-color 0.15s ease, color 0.15s ease;
+            user-select: none;
+            cursor: pointer;
+        }
+        .sudoku-cell:nth-child(3n) {
+            border-right: 2.5px solid #1e293b;
+        }
+        .sudoku-cell:nth-child(9n) {
+            border-right: none;
+        }
+        .sudoku-cell:nth-child(n+19):nth-child(-n+27),
+        .sudoku-cell:nth-child(n+46):nth-child(-n+54) {
+            border-bottom: 2.5px solid #1e293b;
+        }
+        .sudoku-cell:nth-child(n+73):nth-child(-n+81) {
+            border-bottom: none;
+        }
+        .sudoku-cell.selected {
+            background-color: #dbeafe !important;
+            outline: 2.5px solid #2563eb;
+            outline-offset: -2.5px;
+            z-index: 10;
+        }
+        .sudoku-cell.highlight-peer {
+            background-color: #f1f5f9;
+        }
+        .sudoku-cell.highlight-same {
+            background-color: #e0e7ff;
+        }
+        .sudoku-cell.conflict {
+            background-color: #fee2e2 !important;
+            color: #dc2626 !important;
+        }
+        .sudoku-cell.hint-flash {
+            animation: pulseGreen 1.2s ease-out;
+        }
+        @keyframes pulseGreen {
+            0% { background-color: #bbf7d0; transform: scale(1.06); }
+            100% { background-color: #ffffff; transform: scale(1); }
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased">
+
+    <!-- Header -->
+    <header class="bg-white/90 backdrop-blur border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-md shadow-blue-200">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm0 6h16M10 4v16M14 4v16M4 10h16M4 14h16" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-extrabold tracking-tight text-slate-900">Sudoku Solver &amp; Scanner</h1>
+                    <p class="text-xs sm:text-sm text-slate-500">Deteksi otomatis dari screenshot &amp; selesaikan 100% akurat</p>
+                </div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="btnLoadSample" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+                    Muat Contoh Soal
+                </button>
+                <button id="btnClearBoard" class="px-3.5 py-2 text-xs sm:text-sm font-semibold rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 transition flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                    Bersihkan Papan
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- Status Notification / Toast Banner -->
+        <div id="toastBanner" class="hidden mb-5 px-4 py-3 rounded-xl border text-sm font-medium flex items-center justify-between gap-3 transition-all">
+            <div class="flex items-center gap-2.5">
+                <span id="toastIcon"></span>
+                <span id="toastText"></span>
+            </div>
+            <button onclick="hideToast()" class="text-current opacity-70 hover:opacity-100 text-lg leading-none">&times;</button>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- KOLOM KIRI: Upload Screenshot & Scanner -->
+            <section class="lg:col-span-5 space-y-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-600 flex items-center justify-center text-xs font-bold">1</span>
+                            Scanner Screenshot Soal
+                        </h2>
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Gemini Vision AI</span>
+                    </div>
+
+                    <p class="text-xs text-slate-500 mb-4">
+                        Unggah atau tempel (Ctrl+V) screenshot papan Sudoku yang sedang dimainkan. Sistem akan memindai grid 9×9 secara otomatis dan menandai angka awal.
+                    </p>
+
+                    <!-- Dropzone -->
+                    <div id="dropzone" class="relative border-2 border-dashed border-slate-300 hover:border-blue-400 hover:bg-blue-50/40 rounded-2xl p-5 text-center transition cursor-pointer">
+                        <input id="fileInput" type="file" accept="image/*" class="hidden">
+                        <div id="uploadPlaceholder" class="space-y-2.5">
+                            <div class="w-12 h-12 mx-auto rounded-full bg-slate-100 text-slate-500 flex items-center justify-center">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <p class="text-sm font-semibold text-slate-700">Tarik &amp; lepas screenshot ke sini</p>
+                                <p class="text-xs text-slate-400 mt-0.5">Mendukung JPG, PNG, WebP</p>
+                            </div>
+                            <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+                                <button type="button" id="btnChooseFile" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition">
+                                    Pilih File
+                                </button>
+                                <button type="button" id="btnPasteClipboard" class="px-3.5 py-1.5 text-xs font-semibold rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                                    Tempel dari Clipboard
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Preview Screenshot -->
+                        <div id="previewContainer" class="hidden space-y-3">
+                            <div class="relative rounded-xl overflow-hidden border border-slate-200 bg-slate-50 max-h-80 flex items-center justify-center">
+                                <img id="previewImage" src="" alt="Preview Screenshot Sudoku" class="max-h-80 w-auto object-contain">
+                                <button type="button" id="btnRemoveImage" title="Hapus gambar" class="absolute top-2 right-2 w-8 h-8 rounded-full bg-slate-900/70 hover:bg-slate-900 text-white flex items-center justify-center text-sm transition">
+                                    &times;
+                                </button>
+                            </div>
+                            <p class="text-[11px] text-slate-500">Bandingkan hasil deteksi di papan kanan dengan gambar asli ini. Klik sel mana saja jika perlu koreksi manual.</p>
+                        </div>
+                    </div>
+
+                    <!-- Hidden canvas for image preprocessing -->
+                    <canvas id="imageCanvas" class="hidden"></canvas>
+
+                    <!-- Tombol Deteksi -->
+                    <button id="btnDetect" disabled class="mt-4 w-full py-3 rounded-xl font-bold text-sm bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white shadow-sm transition flex items-center justify-center gap-2">
+                        <svg id="detectIcon" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z"/>
+                        </svg>
+                        <svg id="detectSpinner" class="hidden w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                        </svg>
+                        <span id="detectLabel">Deteksi Angka dari Screenshot</span>
+                    </button>
+                </div>
+
+                <!-- Panel Hint & Penjelasan -->
+                <div id="hintPanel" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                    <h3 class="text-sm font-bold text-slate-900 mb-2 flex items-center gap-2">
+                        <span class="w-6 h-6 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center text-xs font-bold">💡</span>
+                        Penjelasan Hint &amp; Logika
+                    </h3>
+                    <div id="hintContent" class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                        Klik tombol <strong>"Hint (1 Langkah)"</strong> untuk mengisi satu sel kosong berikutnya beserta penjelasan tekniknya (<em>Naked Single</em>, <em>Hidden Single</em>, atau <em>Backtracking</em>).
+                    </div>
+                </div>
+            </section>
+
+            <!-- KOLOM KANAN: Papan Sudoku 9x9 & Solver -->
+            <section class="lg:col-span-7 space-y-5">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-6">
+
+                    <!-- Status Bar -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-5">
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                            <p class="text-[11px] font-medium text-slate-500">Sel Terisi</p>
+                            <p id="statFilled" class="text-base font-bold text-slate-900">0 / 81</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                            <p class="text-[11px] font-medium text-slate-500">Validitas Papan</p>
+                            <p id="statValid" class="text-sm font-bold text-emerald-600 flex items-center gap-1 mt-0.5">
+                                <span class="w-2 h-2 rounded-full bg-emerald-500"></span> Valid
+                            </p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                            <p class="text-[11px] font-medium text-slate-500">Status Solusi</p>
+                            <p id="statSolution" class="text-sm font-bold text-slate-600 mt-0.5">Belum dicek</p>
+                        </div>
+                        <div class="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2">
+                            <p class="text-[11px] font-medium text-slate-500">Keunikan</p>
+                            <p id="statUnique" class="text-sm font-bold text-slate-600 mt-0.5">-</p>
+                        </div>
+                    </div>
+
+                    <!-- Sudoku Board -->
+                    <div class="max-w-[500px] mx-auto">
+                        <div id="sudokuGrid" class="sudoku-grid"></div>
+
+                        <!-- Legend -->
+                        <div class="flex flex-wrap items-center justify-center gap-4 mt-3 text-xs text-slate-500">
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-slate-900 inline-block"></span> Angka awal (clue)
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-blue-600 inline-block"></span> Hasil solver / hint
+                            </span>
+                            <span class="flex items-center gap-1.5">
+                                <span class="w-3 h-3 rounded bg-rose-500 inline-block"></span> Konflik ganda
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Numpad (Ramah Layar Sentuh / HP) -->
+                    <div class="max-w-[500px] mx-auto mt-5">
+                        <div class="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
+                            <button onclick="inputNumber(1)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">1</button>
+                            <button onclick="inputNumber(2)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">2</button>
+                            <button onclick="inputNumber(3)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">3</button>
+                            <button onclick="inputNumber(4)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">4</button>
+                            <button onclick="inputNumber(5)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">5</button>
+                            <button onclick="inputNumber(6)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">6</button>
+                            <button onclick="inputNumber(7)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">7</button>
+                            <button onclick="inputNumber(8)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">8</button>
+                            <button onclick="inputNumber(9)" class="num-btn py-2.5 rounded-xl bg-slate-100 hover:bg-blue-100 hover:text-blue-700 font-bold text-base transition active:scale-95">9</button>
+                            <button onclick="inputNumber(0)" title="Hapus sel" class="num-btn py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-sm transition active:scale-95">⌫</button>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Solver -->
+                    <div class="max-w-[500px] mx-auto mt-5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <button id="btnSolve" class="py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm shadow-sm shadow-emerald-200 transition flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            Selesaikan (Solve)
+                        </button>
+                        <button id="btnHint" class="py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-sm shadow-sm shadow-amber-200 transition flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18v-5.25m0 0a6.01 6.01 0 001.5-.189m-1.5.189a6.01 6.01 0 01-1.5-.189m3.75 7.478a12.06 12.06 0 01-4.5 0m3.75 2.383a14.406 14.406 0 01-3 0M14.25 18v-.192c0-.983.658-1.823 1.508-2.316a7.5 7.5 0 10-7.517 0c.85.493 1.509 1.333 1.509 2.316V18"/></svg>
+                            Hint (1 Langkah)
+                        </button>
+                        <button id="btnCopy" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-900 text-white font-bold text-sm shadow-sm transition flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                            Salin Solusi
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="max-w-6xl mx-auto px-4 sm:px-6 py-6 text-center text-xs text-slate-400">
+        Sudoku Solver &amp; Scanner — Algoritma Backtracking Exact Solver terverifikasi 100% akurat.
+    </footer>
+
+    <script>
+        // ============================================================
+        // STATE UTAMA APLIKASI
